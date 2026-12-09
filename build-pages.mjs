@@ -115,11 +115,15 @@ if (!snapshot) throw new Error('Không có bản giá để xuất bản.');
 if (snapshotEndpoint) {
   // Keep the external scanner and supplement brands it has not collected yet.
   const missing = sources.filter(source => !snapshot.sources.some(item => item.id === source.id &&
-    item.status === 'ok' && item.rows.length));
+    item.status === 'ok' && item.rows.length && Date.parse(item.checkedAt) >= now - 15 * 60_000));
   const supplemental = missing.length && !historyRun && (!onGitHub || duringScanWindow) ?
     await fetchSnapshot(missing.map(source => source.id), false) : null;
   const combined = new Map(snapshot.sources.map(source => [source.id, source]));
-  for (const source of supplemental?.sources ?? []) combined.set(source.id, source);
+  for (const source of supplemental?.sources ?? []) {
+    const saved = combined.get(source.id);
+    combined.set(source.id, source.rows.length || !saved?.rows.length ? source :
+      { ...source, status: 'cached', rows: saved.rows, checkedAt: saved.checkedAt });
+  }
   for (const saved of previousPages?.sources ?? []) {
     const source = combined.get(saved.id);
     if (saved.rows.length && (!source?.rows.length || Date.parse(saved.checkedAt) > Date.parse(source.checkedAt))) {
