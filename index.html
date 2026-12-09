@@ -33,7 +33,7 @@
     </section>
 
     <section id="bang-gia" class="quotes" aria-labelledby="table-title">
-      <div class="section-head"><div><h2 id="table-title">Bảng giá niêm yết</h2><p id="row-count">Đang tải bảng giá…</p></div><button id="refresh" type="button">⟳ <span>Làm mới</span></button></div>
+      <div class="section-head"><div><h2 id="table-title">Bảng giá niêm yết</h2><p id="row-count" role="status">Đang tải bảng giá…</p></div><button id="refresh" type="button">⟳ <span>Làm mới</span></button></div>
       <div class="filters">
         <div class="tabs" aria-label="Loại vàng">
           <button data-kind="all" type="button" aria-pressed="true">Tất cả</button>
@@ -44,6 +44,12 @@
         <label><span>Thương hiệu</span><select id="brand-filter"><option value="all">Tất cả thương hiệu</option></select></label>
         <label><span>Khu vực</span><select id="region"><option value="all">Tất cả khu vực</option></select></label>
         <label><span>Đơn vị</span><select id="unit"><option value="luong">đ / lượng</option><option value="chi">đ / chỉ</option></select></label>
+      </div>
+      <div class="quote-tools">
+        <label class="quote-search" for="quote-search"><span>Tìm kiếm không dấu</span><input id="quote-search" type="search" maxlength="100" placeholder="Tên vàng, thương hiệu, khu vực…" autocomplete="off"></label>
+        <label for="quote-sort"><span>Sắp xếp</span><select id="quote-sort"><option value="priority">Ưu tiên thương hiệu / khu vực</option><option value="buy-high">Mua vào cao nhất</option><option value="sell-low">Bán ra thấp nhất</option><option value="spread-low">Chênh lệch thấp nhất</option></select></label>
+        <label class="fresh-filter" for="fresh-only"><input id="fresh-only" type="checkbox" aria-describedby="fresh-note"><span>Chỉ giá mới</span></label>
+        <button id="reset-filters" type="button" disabled>Xóa bộ lọc</button>
       </div>
       <div class="table-scroll">
         <table role="table" aria-labelledby="table-title">
@@ -57,6 +63,7 @@
         <button id="next" type="button">Trang sau</button>
       </div>
       <p class="table-note">Mua vào và bán ra được tính theo góc nhìn của cửa hàng. 1 lượng = 10 chỉ.</p>
+      <p class="table-note" id="fresh-note">“Chỉ giá mới” chọn dữ liệu đồng bộ trong 15 phút, với giờ niêm yết trong 24 giờ nếu nguồn công bố.</p>
     </section>
 
     <section id="lich-su" class="history" aria-labelledby="history-title">
@@ -89,6 +96,7 @@
     <section id="nguon" class="sources" aria-labelledby="source-title">
       <div class="section-head"><div><h2 id="source-title">Nguồn dữ liệu</h2><p>Trang kiểm tra bảng giá mỗi 60 giây khi đang mở. Giờ niêm yết do từng nguồn công bố.</p><p>Các bảng giá bổ sung được giữ cùng nguồn hiện có. Nguồn chưa đọc được giá sẽ hiển thị trạng thái kết nối.</p></div></div>
       <ul id="source-list"></ul>
+      <p class="table-note" id="source-summary" role="status"></p>
     </section>
   </main>
   <footer><div class="wrap"><span>Sổ Vàng Việt Nam</span><a href="#title">Về đầu trang</a></div></footer>

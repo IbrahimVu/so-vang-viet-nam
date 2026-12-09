@@ -27,6 +27,9 @@ const compactQuotes = matchMedia('(max-width: 820px)');
 const unit = $('unit');
 const region = $('region');
 const brand = $('brand-filter');
+const search = $('quote-search');
+const sort = $('quote-sort');
+const freshOnly = $('fresh-only');
 const prices = $('prices');
 const pills = Array.from(document.querySelectorAll('[data-kind]'));
 const brandPriority = new Map([['sjc', 0], ['doji', 1], ['btmh', 2], ['btmc', 3]]);
@@ -73,6 +76,10 @@ function money(value) {
   return value == null ? '—' : format.format(value * (unit.value === 'chi' ? 1 : 10));
 }
 
+function displayTime(value) {
+  return Number.isFinite(Date.parse(value)) ? sourceTime.format(new Date(value)) : '—';
+}
+
 function options(select, values) {
   const current = select.value;
   select.querySelectorAll('option:not(:first-child)').forEach(option => option.remove());
@@ -102,7 +109,23 @@ function renderRows(rows) {
   $('next').disabled = currentPage === pageCount;
   $('page-number').textContent = currentPage + ' / ' + pageCount;
   if (!rows.length) {
-    const cell = quoteCell('', 'Không có giá niêm yết phù hợp với bộ lọc.', 'empty');
+    const selected = data.sources.find(source => source.id === brand.value);
+    const unavailable = selected && !selected.rows.some(visibleQuote);
+    const cell = quoteCell('', unavailable ? selected.name + ' chưa có giá để hiển thị.' :
+      'Không có giá niêm yết phù hợp với bộ lọc.', 'empty');
+    if (unavailable) {
+      const url = [selected.url, ...(selected.links ?? [])].find(value => {
+        try { const parsed = new URL(value); return parsed.protocol === 'https:' && !parsed.username && !parsed.password; }
+        catch { return false; }
+      });
+      if (url) {
+        const link = make('a', 'Xem bảng giá tại nguồn', 'empty-source');
+        link.href = url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        cell.append(link);
+      }
+    }
     cell.colSpan = 6;
     const tr = make('tr');
     tr.setAttribute('role', 'row');
@@ -116,9 +139,11 @@ function renderRows(rows) {
     tr.setAttribute('role', 'row');
     const item = quoteCell('', null, 'quote-product');
     item.append(make('span', row.name, 'product'), make('span', row.brand, 'meta'));
-    const expired = row.cached || disconnected || snapshotExpired || row.time && Date.now() - Date.parse(row.time) > 86_400_000;
-    const timing = quoteCell('Giờ niêm yết', row.time ? sourceTime.format(new Date(row.time)) : '—', 'timing');
-    if (expired) timing.append(make('div', row.cached || disconnected || snapshotExpired ? 'Giá đã lưu' : 'Quá 24 giờ', 'meta stale'));
+    const expired = disconnected || snapshotExpired || !quoteIsFresh(row);
+    const timing = quoteCell('Giờ niêm yết', displayTime(row.time), 'timing');
+    if (!row.time) timing.append(make('div', 'Nguồn chưa công bố giờ', 'meta'));
+    if (expired) timing.append(make('div', row.cached || disconnected || snapshotExpired ? 'Giá đã lưu' :
+      Date.now() - Date.parse(row.time) > 86_400_000 ? 'Quá 24 giờ' : 'Giờ niêm yết cần kiểm tra', 'meta stale'));
     tr.append(item, quoteCell('Khu vực', row.region, 'quote-region'),
       quoteCell('Mua vào', money(row.buy), 'num buy'), quoteCell('Bán ra', money(row.sell), 'num sell'),
       quoteCell('Chênh lệch', money(row.spread), 'num spread'), timing);
@@ -127,8 +152,8 @@ function renderRows(rows) {
 }
 
 function renderSummary(rows) {
-  const eligible = rows.filter(row => row.reference && !row.cached && !disconnected && !snapshotExpired &&
-    (!row.time || Date.now() - Date.parse(row.time) <= 86_400_000) && row.buy != null && row.sell != null);
+  const eligible = rows.filter(row => row.reference && quoteIsFresh(row) && !disconnected && !snapshotExpired &&
+    row.buy != null && row.sell != null);
   const metrics = [
     ['high-buy', 'high-brand', 'buy', -1],
     ['low-sell', 'low-brand', 'sell', 1],
@@ -144,14 +169,18 @@ function renderSummary(rows) {
 function render() {
   if (!data) return;
   const allRows = data.sources.flatMap(source => source.rows.filter(visibleQuote).map(row => ({
-    ...row, brand: source.name, brandId: source.id, cached: source.status === 'cached',
+    ...row, brand: source.name, brandId: source.id,
+    cached: source.status !== 'ok' || usesSnapshot && !sourceHasFreshPrices(source),
     spread: row.sell == null || row.buy == null ? null : row.sell - row.buy
   })));
-  const areaRows = allRows.filter(row => region.value === 'all' || row.region === region.value)
-    .sort(compareQuotes);
-  renderSummary(areaRows.filter(row => brand.value === 'all' || row.brandId === brand.value));
-  renderRows(areaRows.filter(row => (kind === 'all' || row.kind === kind) &&
-    (brand.value === 'all' || row.brandId === brand.value)));
+  const matching = allRows.filter(row => (region.value === 'all' || row.region === region.value) &&
+    (brand.value === 'all' || row.brandId === brand.value) && matchesQuoteSearch(row, search.value) &&
+    (!freshOnly.checked || !disconnected && !snapshotExpired && quoteIsFresh(row)));
+  renderSummary(matching);
+  renderRows(matching.filter(row => kind === 'all' || row.kind === kind)
+    .sort((a, b) => compareQuotePrices(a, b, sort.value) || compareQuotes(a, b)));
+  $('reset-filters').disabled = kind === 'all' && brand.value === 'all' && region.value === 'all' &&
+    !search.value && sort.value === 'priority' && !freshOnly.checked;
 }
 
 function showSources() {
@@ -163,24 +192,37 @@ function showSources() {
       try { url = new URL(value); } catch {}
       const canLink = url?.protocol === 'https:' && !url.username && !url.password;
       if (index && !canLink) continue;
-      const label = make(canLink ? 'a' : 'span', index ? 'Bảng giá · ' + url.hostname.replace(/^www\./, '') : source.name,
+      const label = make(canLink ? 'a' : 'span', index ? 'Bảng giá bổ sung ↗' : source.name,
         index ? 'source-extra' : null);
       if (canLink) {
         label.href = url.href;
         label.target = '_blank';
         label.rel = 'noopener noreferrer';
         label.referrerPolicy = 'no-referrer';
+        if (index) label.setAttribute('aria-label', source.name + ' · bảng giá bổ sung tại ' + url.hostname);
       }
       links.append(label);
     }
     const labels = { ok: 'Đã đồng bộ', cached: 'Dùng giá đã lưu', unavailable: 'Chưa kết nối' };
     const reasons = { blocked: 'Nguồn chặn truy cập tự động', timeout: 'Nguồn phản hồi quá chậm',
       http_error: 'Nguồn không phản hồi thành công', bad_response: 'Chưa đọc được bảng giá' };
-    const detail = source.partial ? 'Đã đồng bộ một phần' :
-      source.status === 'unavailable' && reasons[source.reason] || labels[source.status];
-    li.append(links, make('span', detail, 'source-state ' + source.status));
+    const state = source.status === 'ok' && usesSnapshot && !sourceHasFreshPrices(source) ? 'cached' : source.status;
+    const detail = state === 'ok' && source.partial ? 'Đã đồng bộ một phần' :
+      state === 'unavailable' && reasons[source.reason] || labels[state];
+    const info = make('div', null, 'source-info');
+    info.append(make('span', detail, 'source-state ' + state));
+    const count = source.rows.filter(visibleQuote).length;
+    if (count) info.append(make('span', count + ' niêm yết', 'source-count'));
+    info.append(make('span', source.checkedAt ? 'Đồng bộ ' + displayTime(source.checkedAt) :
+      'Chưa đồng bộ được giá', 'source-time'));
+    li.append(links, info);
     return li;
   }));
+  const current = data.sources.filter(source => sourceHasFreshPrices(source)).length;
+  const saved = data.sources.filter(source => source.rows.length && !sourceHasFreshPrices(source)).length;
+  const unavailable = data.sources.filter(source => !source.rows.length).length;
+  $('source-summary').textContent = current + ' nguồn cập nhật gần đây · ' + saved + ' nguồn dùng giá đã lưu · ' +
+    unavailable + ' nguồn chưa có giá';
 }
 
 function withSourceCatalog(snapshot) {
@@ -325,6 +367,21 @@ pills.forEach(button => button.addEventListener('click', () => {
 }));
 for (const control of [brand, region]) control.addEventListener('change', () => {
   currentPage = 1;
+  render();
+});
+search.addEventListener('input', () => { currentPage = 1; render(); });
+for (const control of [sort, freshOnly]) control.addEventListener('change', () => {
+  currentPage = 1;
+  render();
+});
+$('reset-filters').addEventListener('click', () => {
+  search.value = '';
+  brand.value = region.value = 'all';
+  sort.value = 'priority';
+  freshOnly.checked = false;
+  kind = 'all';
+  currentPage = 1;
+  pills.forEach(pill => pill.setAttribute('aria-pressed', String(pill.dataset.kind === 'all')));
   render();
 });
 unit.addEventListener('change', render);

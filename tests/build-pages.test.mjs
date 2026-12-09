@@ -10,7 +10,7 @@ test('Pages supplements the existing scanner and preserves prices when a supplem
   const directory = await mkdtemp(join(tmpdir(), 'gold-pages-'));
   try {
     for (const name of ['package.json', 'feeds.mjs', 'worker.mjs', 'build.mjs', 'build-pages.mjs',
-      'scan-window.mjs', 'history.mjs', 'index.html', 'style.css', 'app.js']) {
+      'scan-window.mjs', 'history.mjs', 'index.html', 'style.css', 'app.js', 'quote-tools.mjs']) {
       await cp(new URL('../' + name, import.meta.url), join(directory, name));
     }
     const driver = `

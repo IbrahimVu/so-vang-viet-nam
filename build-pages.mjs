@@ -1,5 +1,5 @@
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
-import './build.mjs';
+import { browserScript } from './build.mjs';
 import { buildHistory } from './history.mjs';
 import { scanIntervalMs, scanSlot, scanWindowIsOpen } from './scan-window.mjs';
 import { sources } from './feeds.mjs';
@@ -165,8 +165,7 @@ const history = await buildHistory(now, !isScheduled || historyRun);
 await Promise.all([
   writeFile('dist/pages/index.html', html),
   writeFile('dist/pages/style.css', await readFile('style.css')),
-  writeFile('dist/pages/app.js', (await readFile('app.js', 'utf8')).replace('const sourceCatalog = [];',
-    'const sourceCatalog = ' + JSON.stringify(sources.map(({ read, ...source }) => source)) + ';')),
+  writeFile('dist/pages/app.js', browserScript),
   writeFile('dist/pages/history.json', JSON.stringify(history)),
   writeFile('dist/pages/prices.json', JSON.stringify(snapshot))
 ]);
