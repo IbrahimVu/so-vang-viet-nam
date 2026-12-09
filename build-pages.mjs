@@ -2,6 +2,7 @@ import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import './build.mjs';
 import { buildHistory } from './history.mjs';
 import { scanIntervalMs, scanSlot, scanWindowIsOpen } from './scan-window.mjs';
+import { sources } from './feeds.mjs';
 
 const { default: worker } = await import('./dist/server/index.js');
 const liveOriginSetting = process.env.LIVE_PRICE_API_ORIGIN?.trim();
@@ -36,15 +37,15 @@ async function workflowOutput(publish) {
 }
 
 const duringScanWindow = scanWindowIsOpen(now);
-if (isScheduled && !historyRun && (snapshotEndpoint || !duringScanWindow)) {
-  console.log(snapshotEndpoint ? 'Bộ quét ngoài GitHub đang hoạt động.' : 'Ngoài khung giờ quét 08:30–20:30');
+if (isScheduled && !historyRun && !duringScanWindow) {
+  console.log('Ngoài khung giờ quét 08:30–20:30');
   await workflowOutput(false);
   process.exit(0);
 }
 
-async function fetchSnapshot() {
+async function fetchSnapshot(sourceIds, requirePrices = true) {
   const response = await worker.fetch(new Request('https://localhost/api/prices'), {
-    BTMC_API_KEY: process.env.BTMC_API_KEY, readPublishedBtmcKey: true
+    BTMC_API_KEY: process.env.BTMC_API_KEY, readPublishedBtmcKey: true, sourceIds
   });
   const snapshot = await response.json();
   if (liveEndpoint && snapshot.sources.some(source => source.status !== 'ok')) {
@@ -59,18 +60,19 @@ async function fetchSnapshot() {
       // The scheduled build can still publish quotes fetched directly.
     }
   }
-  if (!snapshot.sources.some(source => source.status === 'ok' && source.rows.length > 0)) {
+  if (requirePrices && !snapshot.sources.some(source => source.status === 'ok' && source.rows.length > 0)) {
     throw new Error('Không lấy được giá từ nguồn nào. Giữ bản Pages đã xuất bản trước đó.');
   }
   return snapshot;
 }
 
-async function publishedSnapshot() {
-  const endpoint = snapshotEndpoint || 'https://ibrahimvu.github.io/so-vang-viet-nam/prices.json';
-  const url = supabaseRpc ? endpoint : endpoint + '?check=' + now;
+const pagesSnapshotUrl = 'https://ibrahimvu.github.io/so-vang-viet-nam/prices.json';
+async function publishedSnapshot(endpoint = snapshotEndpoint || pagesSnapshotUrl) {
+  const rpc = endpoint === snapshotEndpoint && supabaseRpc;
+  const url = rpc ? endpoint : endpoint + '?check=' + now;
   const response = await fetch(url, {
     cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10_000),
-    headers: supabaseRpc ? { apikey: supabaseKey } : undefined
+    headers: rpc ? { apikey: supabaseKey } : undefined
   });
   if (!response.ok) throw new Error('Không đọc được bản giá đã xuất bản để dùng cho lần triển khai này.');
   const snapshot = await response.json();
@@ -82,7 +84,8 @@ async function publishedSnapshot() {
 
 const previous = snapshotEndpoint ? await publishedSnapshot() :
   onGitHub ? await publishedSnapshot().catch(() => null) : null;
-const lastScan = Date.parse(previous?.checkedAt);
+const previousPages = snapshotEndpoint ? await publishedSnapshot(pagesSnapshotUrl).catch(() => null) : previous;
+const lastScan = Date.parse(previousPages?.checkedAt);
 const currentSlot = scanSlot(now);
 if (isScheduled && !historyRun && lastScan >= currentSlot) {
   console.log('Đã có dữ liệu cho phiên quét 5 phút hiện tại.');
@@ -109,6 +112,28 @@ if (shouldScan) {
   }
 }
 if (!snapshot) throw new Error('Không có bản giá để xuất bản.');
+if (snapshotEndpoint) {
+  // Keep the external scanner and supplement brands it has not collected yet.
+  const missing = sources.filter(source => !snapshot.sources.some(item => item.id === source.id &&
+    item.status === 'ok' && item.rows.length));
+  const supplemental = missing.length && !historyRun && (!onGitHub || duringScanWindow) ?
+    await fetchSnapshot(missing.map(source => source.id), false) : null;
+  const combined = new Map(snapshot.sources.map(source => [source.id, source]));
+  for (const source of supplemental?.sources ?? []) combined.set(source.id, source);
+  for (const saved of previousPages?.sources ?? []) {
+    const source = combined.get(saved.id);
+    if (saved.rows.length && (!source?.rows.length || Date.parse(saved.checkedAt) > Date.parse(source.checkedAt))) {
+      combined.set(saved.id, { ...saved, status: 'cached' });
+    }
+  }
+  snapshot = { ...snapshot, sources: [...combined.values()] };
+  if (supplemental) snapshot.checkedAt = supplemental.checkedAt;
+}
+const collected = new Map(snapshot.sources.map(source => [source.id, source]));
+snapshot.sources = sources.map(({ read, ...source }) => ({
+  status: 'unavailable', checkedAt: null, rows: [], ...collected.get(source.id), ...source
+}));
+snapshot.sources.push(...[...collected.values()].filter(source => !sources.some(item => item.id === source.id)));
 delete snapshot.scan;
 
 const connect = [...new Set([liveEndpoint, snapshotEndpoint].filter(Boolean).map(url => new URL(url).origin))]
@@ -136,7 +161,8 @@ const history = await buildHistory(now, !isScheduled || historyRun);
 await Promise.all([
   writeFile('dist/pages/index.html', html),
   writeFile('dist/pages/style.css', await readFile('style.css')),
-  writeFile('dist/pages/app.js', await readFile('app.js')),
+  writeFile('dist/pages/app.js', (await readFile('app.js', 'utf8')).replace('const sourceCatalog = [];',
+    'const sourceCatalog = ' + JSON.stringify(sources.map(({ read, ...source }) => source)) + ';')),
   writeFile('dist/pages/history.json', JSON.stringify(history)),
   writeFile('dist/pages/prices.json', JSON.stringify(snapshot))
 ]);

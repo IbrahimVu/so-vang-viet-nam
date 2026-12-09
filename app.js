@@ -1,4 +1,5 @@
 const $ = id => document.getElementById(id);
+const sourceCatalog = [];
 const format = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 });
 const localTime = new Intl.DateTimeFormat('vi-VN', {
   timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', second: '2-digit'
@@ -156,24 +157,40 @@ function render() {
 function showSources() {
   $('source-list').replaceChildren(...data.sources.map(source => {
     const li = make('li');
-    let url;
-    try { url = new URL(source.url); } catch {}
-    const canLink = url?.protocol === 'https:' && !url.username && !url.password;
-    const label = make(canLink ? 'a' : 'span', source.name);
-    if (canLink) {
-      label.href = url.href;
-      label.target = '_blank';
-      label.rel = 'noopener noreferrer';
-      label.referrerPolicy = 'no-referrer';
+    const links = make('div', null, 'source-links');
+    for (const [index, value] of [...new Set([source.url, ...(source.links ?? [])])].entries()) {
+      let url;
+      try { url = new URL(value); } catch {}
+      const canLink = url?.protocol === 'https:' && !url.username && !url.password;
+      if (index && !canLink) continue;
+      const label = make(canLink ? 'a' : 'span', index ? 'Bảng giá · ' + url.hostname.replace(/^www\./, '') : source.name,
+        index ? 'source-extra' : null);
+      if (canLink) {
+        label.href = url.href;
+        label.target = '_blank';
+        label.rel = 'noopener noreferrer';
+        label.referrerPolicy = 'no-referrer';
+      }
+      links.append(label);
     }
     const labels = { ok: 'Đã đồng bộ', cached: 'Dùng giá đã lưu', unavailable: 'Chưa kết nối' };
     const reasons = { blocked: 'Nguồn chặn truy cập tự động', timeout: 'Nguồn phản hồi quá chậm',
       http_error: 'Nguồn không phản hồi thành công', bad_response: 'Chưa đọc được bảng giá' };
     const detail = source.partial ? 'Đã đồng bộ một phần' :
       source.status === 'unavailable' && reasons[source.reason] || labels[source.status];
-    li.append(label, make('span', detail, 'source-state ' + source.status));
+    li.append(links, make('span', detail, 'source-state ' + source.status));
     return li;
   }));
+}
+
+function withSourceCatalog(snapshot) {
+  const collected = new Map(snapshot.sources.map(source => [source.id, source]));
+  const sources = sourceCatalog.map(source => ({
+    status: 'unavailable', rows: [], checkedAt: null, ...collected.get(source.id), ...source
+  }));
+  sources.push(...snapshot.sources.filter(source => !sourceCatalog.some(item => item.id === source.id)));
+  return { ...snapshot, sources: sources.map(source => usesSnapshot && source.status === 'ok' &&
+    Date.now() - Date.parse(source.checkedAt) > 15 * 60_000 ? { ...source, status: 'cached' } : source) };
 }
 
 function mergePrices(next, previous, manual) {
@@ -190,6 +207,7 @@ function mergePrices(next, previous, manual) {
     if (Date.parse(saved.checkedAt) > Date.parse(source.checkedAt)) return saved;
     return source;
   });
+  sources.push(...previous.sources.filter(source => !next.sources.some(item => item.id === source.id)));
   const checkedAt = Date.parse(previous.checkedAt) > Date.parse(next.checkedAt) ? previous.checkedAt : next.checkedAt;
   return { ...next, checkedAt, sources };
 }
@@ -261,7 +279,11 @@ async function refresh(manual = false) {
         usingFallback = true;
         return loadPriceData(fallbackEndpoint, 'same-origin');
       });
-    data = mergePrices(next, data, manual);
+    if (fallbackEndpoint && !usingFallback) {
+      const supplemental = await loadPriceData(fallbackEndpoint, 'same-origin', 5000).catch(() => null);
+      if (supplemental) next = mergePrices(next, supplemental, manual);
+    }
+    data = withSourceCatalog(mergePrices(next, data, manual));
     disconnected = usingFallback;
     const active = data.sources.filter(source => source.status === 'ok').length;
     snapshotExpired = usesSnapshot && Date.now() - Date.parse(data.checkedAt) > 15 * 60_000;

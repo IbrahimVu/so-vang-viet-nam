@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/main' && (github.event_name != 'schedule' || github.event.schedule == '17 1 * * *' || (vars.PRICE_SNAPSHOT_URL == '' && vars.GOLD_SUPABASE_REF == ''))
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -35,6 +35,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
+      - run: node --test tests/*.test.mjs
       - id: scan
         run: node build-pages.mjs
         env:

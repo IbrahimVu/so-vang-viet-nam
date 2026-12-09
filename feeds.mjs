@@ -97,6 +97,46 @@ function tableRows(html) {
     Array.from(match[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi), cell => plain(cell[1])));
 }
 
+// Accept only boards that declare their unit and identify both price columns.
+// A page without a readable board stays unavailable instead of guessing prices.
+export function readPublicBoard(html, region) {
+  const content = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '');
+  const text = ascii(plain(content));
+  const units = [...text.matchAll(/(?:(1[.,]000|nghin|ngan)\s*)?(?:vnd|dong|d|₫)\s*\/\s*(chi|luong)/g)];
+  const scales = new Set(units.map(([, thousands, weight]) => (thousands ? 1000 : 1) / (weight === 'luong' ? 10 : 1)));
+  if (scales.size !== 1) throw new Error('Price board unit could not be verified');
+  const scale = [...scales][0];
+  const timing = plain(content).match(/(?:cập nhật|thời điểm)[\s\S]{0,100}?(?:\d{1,2}[/-]\d{1,2}[/-]\d{4}[\s\S]{0,30}?\d{1,2}:\d{2}(?::\d{2})?|\d{1,2}:\d{2}(?::\d{2})?[\s\S]{0,30}?\d{1,2}[/-]\d{1,2}[/-]\d{4})/i);
+  const time = quoteTime(timing?.[0]);
+  const rows = [];
+  for (const [table] of content.matchAll(/<table\b[^>]*>[\s\S]*?<\/table>/gi)) {
+    let columns;
+    for (const [, body] of table.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+      const cells = [...body.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(([, cell]) => plain(cell));
+      const labels = cells.map(ascii);
+      const buy = labels.findIndex(label => /\bmua(?: vao)?\b/.test(label));
+      const sell = labels.findIndex(label => /\bban(?: ra)?\b/.test(label));
+      if (buy >= 0 && sell >= 0) {
+        const name = labels.findIndex(label => /(?:loai|san pham|ten vang|ten hang)/.test(label));
+        columns = name >= 0 ? { name, buy, sell, count: cells.length } : null;
+        continue;
+      }
+      if (!columns || cells.length !== columns.count) continue;
+      const name = cells[columns.name];
+      if (!/vang|nhan|sjc|kim|999|24k/.test(ascii(name))) continue;
+      const row = quote(name, cells[columns.buy], cells[columns.sell], scale, region, time);
+      if (row) rows.push(row);
+    }
+  }
+  if (!rows.length) throw new Error('No readable public price board');
+  return { rows };
+}
+
+async function publicBoard(url, region) {
+  return readPublicBoard(await fetchFeed(url), region);
+}
+
 async function pnj() {
   const results = await Promise.allSettled(zones.map(async ([zone, region]) => {
     const payload = JSON.parse(await fetchFeed('https://edge-api.pnj.io/ecom-frontend/v1/get-gold-price?zone=' + zone));
@@ -109,7 +149,7 @@ async function pnj() {
     partial: results.some(result => result.status === 'rejected') };
 }
 
-async function phuQuy() {
+async function phuQuyGroup() {
   const html = await fetchFeed('https://phuquygroup.vn/');
   const time = quoteTime(plain(html.match(/<p\b[^>]*class="update-time"[^>]*>(.*?)<\/p>/is)?.[1] ?? ''));
   const rows = Array.from(html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi), ([, row]) => {
@@ -119,6 +159,14 @@ async function phuQuy() {
     return quote(name, buy, sell, 1, 'Bảng giá Phú Quý', time);
   }).filter(Boolean);
   return { rows };
+}
+
+async function phuQuy() {
+  try {
+    const result = await phuQuyGroup();
+    if (result.rows.length) return result;
+  } catch {}
+  return publicBoard('https://phuquy.com.vn/bang-gia/vang', 'Bảng giá Phú Quý');
 }
 
 async function btmcBoard(url) {
@@ -273,13 +321,15 @@ async function ngocTham() {
     1, 'Bảng giá Ngọc Thẩm', quoteTime(payload.date))).filter(Boolean) };
 }
 
-const sources = [
+export const sources = [
   { id: 'sjc', name: 'SJC', url: sjcUrl, read: sjc },
-  { id: 'doji', name: 'DOJI', url: 'https://banggia.doji.vn/', read: doji },
-  { id: 'pnj', name: 'PNJ', url: 'https://www.pnj.com.vn/site/gia-vang', read: pnj },
-  { id: 'btmc', name: 'Bảo Tín Minh Châu', url: btmcUrl, read: btmc },
-  { id: 'phu-quy', name: 'Phú Quý', url: 'https://phuquygroup.vn/', read: phuQuy },
-  { id: 'mi-hong', name: 'Mi Hồng', url: 'https://mihong.vn/gia-vang-trong-nuoc', read: miHong },
+  { id: 'doji', name: 'DOJI', url: 'https://banggia.doji.vn/', links: ['https://banggia.doji.vn/gold-price'], read: doji },
+  { id: 'pnj', name: 'PNJ', url: 'https://www.pnj.com.vn/site/gia-vang', links: ['https://giavang.pnj.com.vn/'], read: pnj },
+  { id: 'btmc', name: 'Bảo Tín Minh Châu', url: btmcUrl, links: [btmcTableUrl], read: btmc },
+  { id: 'phu-quy', name: 'Phú Quý', url: 'https://phuquygroup.vn/', links: ['https://phuquy.com.vn/bang-gia/vang'], read: phuQuy },
+  { id: 'mi-hong', name: 'Mi Hồng', url: 'https://mihong.vn/gia-vang-trong-nuoc', links: ['https://www.mihong.com/gia-vang-trong-nuoc'], read: miHong },
   { id: 'btmh', name: 'Bảo Tín Mạnh Hải', url: 'https://baotinmanhhai.vn/bang-gia-vang', read: btmh },
-  { id: 'ngoc-tham', name: 'Ngọc Thẩm', url: 'https://ngoctham.com/bang-gia-vang/', read: ngocTham }
+  { id: 'ngoc-tham', name: 'Ngọc Thẩm', url: 'https://ngoctham.com/bang-gia-vang/', read: ngocTham },
+  { id: 'nhj', name: 'NHJ', url: 'https://nhj.com.vn/', read: () => publicBoard('https://nhj.com.vn/', 'Bảng giá NHJ') },
+  { id: 'kim-ngan-phuc', name: 'Kim Ngân Phúc', url: 'https://kimnganphuc.vn/gia-vang', read: () => publicBoard('https://kimnganphuc.vn/gia-vang', 'Bảng giá Kim Ngân Phúc') }
 ];

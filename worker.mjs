@@ -18,6 +18,7 @@ function securityHeaders(protocol) {
 }
 
 async function readSource(source, cache, base, now, env) {
+  const { read, ...metadata } = source;
   const key = new Request(new URL('/.price-cache/' + source.id, base));
   let saved = memory.get(source.id);
   if (!saved && cache) {
@@ -27,9 +28,9 @@ async function readSource(source, cache, base, now, env) {
   if (saved && now - Date.parse(saved.checkedAt) < (apiOnly ? 5000 : intervalMs)) return saved;
 
   try {
-    const result = await source.read(env);
+    const result = await read(env);
     if (!result.rows.length) throw new Error('Empty price list');
-    const updated = { id: source.id, name: source.name, url: source.url,
+    const updated = { ...metadata,
       ...result, status: 'ok', checkedAt: new Date().toISOString() };
     memory.set(source.id, updated);
     if (cache) {
@@ -41,7 +42,7 @@ async function readSource(source, cache, base, now, env) {
   } catch (error) {
     const reason = error.sourceReason ?? (error.name === 'TimeoutError' ? 'timeout' : 'bad_response');
     console.warn('Không thể đồng bộ nguồn giá', source.id, reason);
-    return { id: source.id, name: source.name, url: source.url,
+    return { ...metadata,
       status: saved ? 'cached' : 'unavailable', reason, checkedAt: saved?.checkedAt ?? null,
       rows: saved?.rows ?? [] };
   }
@@ -50,7 +51,8 @@ async function readSource(source, cache, base, now, env) {
 function prices(base, env) {
   const now = Date.now();
   const cache = globalThis.caches?.default;
-  return Promise.all(sources.map(source => readSource(source, cache, base, now, env)));
+  return Promise.all(sources.filter(source => !env?.sourceIds || env.sourceIds.includes(source.id))
+    .map(source => readSource(source, cache, base, now, env)));
 }
 
 const assets = {
