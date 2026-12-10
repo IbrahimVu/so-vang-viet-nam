@@ -23,7 +23,10 @@ const refreshEndpoint = status.dataset.refreshEndpoint;
 const priceKey = status.dataset.priceKey;
 const usesSnapshot = endpoint === './prices.json' || Boolean(fallbackEndpoint);
 let currentPage = 1;
-const compactQuotes = matchMedia('(max-width: 820px)');
+const compactQuotes = matchMedia('(max-width: 1099px)');
+const mobileQuotes = matchMedia('(max-width: 600px)');
+const advancedFilters = $('advanced-filters');
+advancedFilters.open = !compactQuotes.matches;
 const unit = $('unit');
 const region = $('region');
 const brand = $('brand-filter');
@@ -95,19 +98,21 @@ function quoteCell(label, value, className) {
     heading.setAttribute('aria-hidden', 'true');
     cell.append(heading);
   }
-  if (value != null) cell.append(make('span', value));
+  if (value != null) cell.append(make('span', value, 'cell-value'));
   return cell;
 }
 
 function renderRows(rows) {
-  const pageSize = compactQuotes.matches ? 8 : 24;
-  $('row-count').textContent = rows.length + ' niêm yết · ' + (unit.value === 'chi' ? 'đồng/chỉ' : 'đồng/lượng');
+  const pageSize = mobileQuotes.matches ? 6 : compactQuotes.matches ? 8 : 20;
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   currentPage = Math.min(currentPage, pageCount);
   $('pagination').hidden = pageCount === 1;
   $('previous').disabled = currentPage === 1;
   $('next').disabled = currentPage === pageCount;
-  $('page-number').textContent = currentPage + ' / ' + pageCount;
+  $('page-number').textContent = 'Trang ' + currentPage + ' / ' + pageCount;
+  const offset = (currentPage - 1) * pageSize;
+  $('row-count').textContent = (rows.length ? offset + 1 + '–' + Math.min(offset + pageSize, rows.length) + ' / ' : '') +
+    rows.length + ' niêm yết · ' + (unit.value === 'chi' ? 'đồng/chỉ' : 'đồng/lượng');
   if (!rows.length) {
     const selected = data.sources.find(source => source.id === brand.value);
     const unavailable = selected && !selected.rows.some(visibleQuote);
@@ -133,17 +138,20 @@ function renderRows(rows) {
     prices.replaceChildren(tr);
     return;
   }
-  const offset = (currentPage - 1) * pageSize;
   prices.replaceChildren(...rows.slice(offset, offset + pageSize).map(row => {
     const tr = make('tr', null, 'quote-row');
     tr.setAttribute('role', 'row');
     const item = quoteCell('', null, 'quote-product');
-    item.append(make('span', row.name, 'product'), make('span', row.brand, 'meta'));
     const expired = disconnected || snapshotExpired || !quoteIsFresh(row);
-    const timing = quoteCell('Giờ niêm yết', displayTime(row.time), 'timing');
-    if (!row.time) timing.append(make('div', 'Nguồn chưa công bố giờ', 'meta'));
-    if (expired) timing.append(make('div', row.cached || disconnected || snapshotExpired ? 'Giá đã lưu' :
-      Date.now() - Date.parse(row.time) > 86_400_000 ? 'Quá 24 giờ' : 'Giờ niêm yết cần kiểm tra', 'meta stale'));
+    const identity = make('div', null, 'quote-identity');
+    identity.append(make('span', row.brand, 'quote-brand'));
+    if (expired) {
+      tr.classList.add('is-stale');
+      identity.append(make('span', row.cached || disconnected || snapshotExpired ? 'Giá đã lưu' :
+        Date.now() - Date.parse(row.time) > 86_400_000 ? 'Quá 24 giờ' : 'Kiểm tra giờ niêm yết', 'quote-age'));
+    }
+    item.append(identity, make('span', row.name, 'product'));
+    const timing = quoteCell('Giờ niêm yết', row.time ? displayTime(row.time) : 'Chưa công bố giờ', 'timing');
     tr.append(item, quoteCell('Khu vực', row.region, 'quote-region'),
       quoteCell('Mua vào', money(row.buy), 'num buy'), quoteCell('Bán ra', money(row.sell), 'num sell'),
       quoteCell('Chênh lệch', money(row.spread), 'num spread'), timing);
@@ -152,6 +160,7 @@ function renderRows(rows) {
 }
 
 function renderSummary(rows) {
+  $('overview-unit').textContent = unit.value === 'chi' ? 'đồng / chỉ' : 'đồng / lượng';
   const eligible = rows.filter(row => row.reference && quoteIsFresh(row) && !disconnected && !snapshotExpired &&
     row.buy != null && row.sell != null);
   const metrics = [
@@ -161,8 +170,9 @@ function renderSummary(rows) {
   ];
   for (const [id, label, field, order] of metrics) {
     const best = eligible.reduce((current, row) => !current || order * (row[field] - current[field]) < 0 ? row : current, null);
-    $(id).textContent = best ? money(best[field]) + ' đ' : '—';
-    $(label).textContent = best ? 'Miếng SJC · ' + best.brand + ' · ' + best.region : 'Vàng miếng SJC';
+    $(id).textContent = best ? money(best[field]) : '—';
+    $(label).replaceChildren(...(best ? [make('span', best.brand, 'metric-brand'),
+      make('span', best.region, 'metric-region')] : [make('span', 'Chờ giá mới')]));
   }
 }
 
@@ -181,6 +191,37 @@ function render() {
     .sort((a, b) => compareQuotePrices(a, b, sort.value) || compareQuotes(a, b)));
   $('reset-filters').disabled = kind === 'all' && brand.value === 'all' && region.value === 'all' &&
     !search.value && sort.value === 'priority' && !freshOnly.checked;
+  showActiveFilters();
+  scheduleNavigation();
+}
+
+let filterSignature;
+function showActiveFilters() {
+  const signature = JSON.stringify([brand.value, region.value, sort.value, freshOnly.checked]);
+  if (signature === filterSignature) return;
+  filterSignature = signature;
+  const filters = [];
+  if (brand.value !== 'all') filters.push([brand.selectedOptions[0].textContent, () => { brand.value = 'all'; }, brand]);
+  if (region.value !== 'all') filters.push([region.value, () => { region.value = 'all'; }, region]);
+  if (sort.value !== 'priority') filters.push([sort.selectedOptions[0].textContent, () => { sort.value = 'priority'; }, sort]);
+  if (freshOnly.checked) filters.push(['Chỉ giá mới', () => { freshOnly.checked = false; }, freshOnly]);
+  const count = $('filter-count');
+  count.hidden = !filters.length;
+  count.textContent = filters.length + ' đang dùng';
+  const container = $('active-filters');
+  container.hidden = !filters.length;
+  container.replaceChildren(...filters.map(([label, clear, control]) => {
+    const button = make('button', label + ' ×', 'filter-chip');
+    button.type = 'button';
+    button.setAttribute('aria-label', 'Bỏ bộ lọc: ' + label);
+    button.addEventListener('click', () => {
+      clear();
+      currentPage = 1;
+      render();
+      (advancedFilters.open ? control : advancedFilters.querySelector('summary')).focus();
+    });
+    return button;
+  }));
 }
 
 function showSources() {
@@ -192,7 +233,7 @@ function showSources() {
       try { url = new URL(value); } catch {}
       const canLink = url?.protocol === 'https:' && !url.username && !url.password;
       if (index && !canLink) continue;
-      const label = make(canLink ? 'a' : 'span', index ? 'Bảng giá bổ sung ↗' : source.name,
+      const label = make(canLink ? 'a' : 'span', index ? 'Bảng giá bổ sung' : source.name,
         index ? 'source-extra' : null);
       if (canLink) {
         label.href = url.href;
@@ -392,11 +433,37 @@ function changePage(step) {
 }
 $('previous').addEventListener('click', () => changePage(-1));
 $('next').addEventListener('click', () => changePage(1));
-compactQuotes.addEventListener('change', () => { currentPage = 1; render(); });
+compactQuotes.addEventListener('change', () => {
+  advancedFilters.open = !compactQuotes.matches;
+  currentPage = 1;
+  render();
+});
+mobileQuotes.addEventListener('change', () => { currentPage = 1; render(); });
 $('refresh').addEventListener('click', () => refresh(true));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 setInterval(() => { if (!document.hidden) refresh(); }, 60_000);
 refresh();
+
+const navigation = [...document.querySelectorAll('nav a')].map(link => ({
+  link, section: document.querySelector(link.getAttribute('href'))
+}));
+let navigationFrame = false;
+function updateNavigation() {
+  navigationFrame = false;
+  const position = window.scrollY + Math.min(window.innerHeight * 0.3, 160);
+  let active = navigation[0];
+  for (const item of navigation) if (item.section.offsetTop <= position) active = item;
+  for (const item of navigation) {
+    if (item === active) item.link.setAttribute('aria-current', 'location');
+    else item.link.removeAttribute('aria-current');
+  }
+}
+function scheduleNavigation() {
+  if (!navigationFrame) { navigationFrame = true; requestAnimationFrame(updateNavigation); }
+}
+window.addEventListener('scroll', scheduleNavigation, { passive: true });
+window.addEventListener('resize', scheduleNavigation);
+updateNavigation();
 
 const historyProduct = $('history-product');
 const historyChart = $('history-chart');

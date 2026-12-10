@@ -10,48 +10,60 @@
   <script defer src="/app.js"></script>
 </head>
 <body>
+  <a class="skip-link" href="#bang-gia">Đến bảng giá</a>
   <header class="top"><div class="wrap top-inner">
     <a class="brand" href="/" aria-label="Sổ Vàng, trang chủ"><span class="mark" aria-hidden="true"><i></i></span>Sổ Vàng<span class="country">VIỆT NAM</span></a>
-    <nav aria-label="Điều hướng"><a href="#bang-gia">Bảng giá</a><a href="#lich-su">Biểu đồ</a><a href="#nguon">Nguồn dữ liệu</a></nav>
-    <span class="timezone">Giờ Việt Nam · GMT+7</span>
+    <nav aria-label="Điều hướng"><a href="#bang-gia" aria-current="location"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 10h16M10 10v10"/></svg><span>Bảng giá</span></a><a href="#lich-su"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M7 15l4-5 4 3 5-7"/></svg><span>Biểu đồ</span></a><a href="#nguon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="6" rx="2"/><rect x="4" y="14" width="16" height="6" rx="2"/><path d="M8 7h.01M8 17h.01"/></svg><span>Nguồn dữ liệu</span></a></nav>
+    <span class="timezone"><span>Giờ Việt Nam · </span>GMT+7</span>
   </div></header>
   <main class="wrap">
     <section class="hero" aria-labelledby="title">
       <div class="hero-body">
         <p class="eyebrow"><span></span> THỊ TRƯỜNG TRONG NƯỚC</p>
         <h1 id="title">Giá vàng Việt Nam<span>.</span></h1>
-        <p>So sánh giá mua vào và bán ra từ các thương hiệu vàng trên cả nước.</p>
+        <p class="hero-description">So sánh giá mua vào và bán ra từ các thương hiệu vàng trên cả nước.</p>
         <div class="hero-status" role="status" id="status" data-endpoint="/api/prices">Đang tải dữ liệu niêm yết…</div>
       </div>
       <div class="ornament" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     </section>
 
+    <div class="overview-heading"><h2>So sánh vàng miếng SJC</h2><span id="overview-unit" class="unit-badge">đồng / lượng</span></div>
     <section class="overview" aria-label="Tóm tắt giá vàng miếng SJC">
-      <article><span class="metric-icon">↗</span><div><h2>Mua vào cao nhất</h2><strong id="high-buy">—</strong><small id="high-brand">Vàng miếng SJC</small></div></article>
-      <article><span class="metric-icon">↘</span><div><h2>Bán ra thấp nhất</h2><strong id="low-sell">—</strong><small id="low-brand">Vàng miếng SJC</small></div></article>
-      <article><span class="metric-icon">⇄</span><div><h2>Chênh lệch thấp nhất</h2><strong id="low-spread">—</strong><small id="spread-brand">Vàng miếng SJC</small></div></article>
+      <article><span class="metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 17 17 5M6 5h11v11"/></svg></span><div><h2>Mua vào cao nhất</h2><strong id="high-buy">—</strong><small id="high-brand">Chờ giá mới</small></div></article>
+      <article><span class="metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 7 12 12M6 19h11V8"/></svg></span><div><h2>Bán ra thấp nhất</h2><strong id="low-sell">—</strong><small id="low-brand">Chờ giá mới</small></div></article>
+      <article><span class="metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4"/></svg></span><div><h2>Chênh lệch thấp nhất</h2><strong id="low-spread">—</strong><small id="spread-brand">Chờ giá mới</small></div></article>
     </section>
 
-    <section id="bang-gia" class="quotes" aria-labelledby="table-title">
+    <section id="bang-gia" class="quotes" aria-labelledby="table-title" tabindex="-1">
       <div class="section-head"><div><h2 id="table-title">Bảng giá niêm yết</h2><p id="row-count" role="status">Đang tải bảng giá…</p></div><button id="refresh" type="button">⟳ <span>Làm mới</span></button></div>
-      <div class="filters">
+      <div class="quote-controls">
+      <div class="quick-filters">
+        <label class="quote-search" for="quote-search"><span>Tìm sản phẩm hoặc thương hiệu</span><input id="quote-search" type="search" maxlength="100" placeholder="Nhẫn 9999, SJC, Hà Nội…" autocomplete="off"></label>
         <div class="tabs" aria-label="Loại vàng">
           <button data-kind="all" type="button" aria-pressed="true">Tất cả</button>
           <button data-kind="bar" type="button" aria-pressed="false">Vàng miếng</button>
           <button data-kind="ring" type="button" aria-pressed="false">Vàng nhẫn</button>
           <button data-kind="other" type="button" aria-pressed="false">Loại khác</button>
         </div>
-        <label><span>Thương hiệu</span><select id="brand-filter"><option value="all">Tất cả thương hiệu</option></select></label>
-        <label><span>Khu vực</span><select id="region"><option value="all">Tất cả khu vực</option></select></label>
-        <label><span>Đơn vị</span><select id="unit"><option value="luong">đ / lượng</option><option value="chi">đ / chỉ</option></select></label>
       </div>
-      <div class="quote-tools">
-        <label class="quote-search" for="quote-search"><span>Tìm kiếm không dấu</span><input id="quote-search" type="search" maxlength="100" placeholder="Tên vàng, thương hiệu, khu vực…" autocomplete="off"></label>
+      <details class="advanced-filters" id="advanced-filters" open>
+        <summary><span>Bộ lọc và sắp xếp <span id="filter-count" class="filter-count" hidden></span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary>
+        <div class="filter-content">
+        <div class="filter-fields">
+        <label for="brand-filter"><span>Thương hiệu</span><select id="brand-filter"><option value="all">Tất cả thương hiệu</option></select></label>
+        <label for="region"><span>Khu vực</span><select id="region"><option value="all">Tất cả khu vực</option></select></label>
         <label for="quote-sort"><span>Sắp xếp</span><select id="quote-sort"><option value="priority">Ưu tiên thương hiệu / khu vực</option><option value="buy-high">Mua vào cao nhất</option><option value="sell-low">Bán ra thấp nhất</option><option value="spread-low">Chênh lệch thấp nhất</option></select></label>
+        <label for="unit"><span>Đơn vị hiển thị</span><select id="unit"><option value="luong">đ / lượng</option><option value="chi">đ / chỉ</option></select></label>
+        </div>
+        <div class="filter-actions">
         <label class="fresh-filter" for="fresh-only"><input id="fresh-only" type="checkbox" aria-describedby="fresh-note"><span>Chỉ giá mới</span></label>
         <button id="reset-filters" type="button" disabled>Xóa bộ lọc</button>
+        </div>
+        </div>
+      </details>
+      <div id="active-filters" class="active-filters" aria-label="Bộ lọc đang dùng" hidden></div>
       </div>
-      <div class="table-scroll">
+      <div class="table-scroll" role="region" aria-label="Bảng giá niêm yết" tabindex="0">
         <table role="table" aria-labelledby="table-title">
           <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Thương hiệu / Sản phẩm</th><th scope="col" role="columnheader">Khu vực</th><th scope="col" role="columnheader" class="num">Mua vào</th><th scope="col" role="columnheader" class="num">Bán ra</th><th scope="col" role="columnheader" class="num">Chênh lệch</th><th scope="col" role="columnheader">Giờ niêm yết</th></tr></thead>
           <tbody id="prices" role="rowgroup"><tr role="row"><td colspan="6" role="cell" class="empty">Đang tải giá từ các nguồn niêm yết…</td></tr></tbody>
@@ -94,9 +106,9 @@
     </section>
 
     <section id="nguon" class="sources" aria-labelledby="source-title">
-      <div class="section-head"><div><h2 id="source-title">Nguồn dữ liệu</h2><p>Trang kiểm tra bảng giá mỗi 60 giây khi đang mở. Giờ niêm yết do từng nguồn công bố.</p><p>Các bảng giá bổ sung được giữ cùng nguồn hiện có. Nguồn chưa đọc được giá sẽ hiển thị trạng thái kết nối.</p></div></div>
-      <ul id="source-list"></ul>
+      <div class="section-head"><div><h2 id="source-title">Nguồn dữ liệu</h2><p>Trang kiểm tra bảng giá mỗi 60 giây khi đang mở. Giờ niêm yết do từng nguồn công bố.</p></div></div>
       <p class="table-note" id="source-summary" role="status"></p>
+      <ul id="source-list"></ul>
     </section>
   </main>
   <footer><div class="wrap"><span>Sổ Vàng Việt Nam</span><a href="#title">Về đầu trang</a></div></footer>
