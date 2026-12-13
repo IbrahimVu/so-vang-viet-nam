@@ -6,6 +6,8 @@
   "scripts": {
     "build": "node build.mjs",
     "build:pages": "node build-pages.mjs",
+    "supabase:check": "node supabase-admin.mjs check",
+    "supabase:deploy": "node supabase-admin.mjs deploy",
     "start": "node --use-system-ca preview.mjs"
   }
 }

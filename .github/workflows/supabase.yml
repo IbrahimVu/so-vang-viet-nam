@@ -1,0 +1,38 @@
+name: Supabase administration
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: 'Check backend security or deploy gold-scan'
+        type: choice
+        options: [check, deploy]
+        default: check
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-administration
+  cancel-in-progress: false
+
+jobs:
+  administer:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - run: node --test tests/*.test.mjs
+      - name: Run Supabase operation with Access Token
+        run: node supabase-admin.mjs "$SUPABASE_OPERATION"
+        env:
+          SUPABASE_OPERATION: ${{ inputs.operation }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ vars.GOLD_SUPABASE_REF }}
