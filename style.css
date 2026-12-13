@@ -140,6 +140,7 @@ tbody tr:hover td{background:#f6f9f3}
 #source-summary{padding:10px 13px;background:#eaf1e5;border:1px solid #dde7d8;border-radius:8px;color:#45613e}
 footer{border-top:1px solid var(--line);color:var(--dim);font-size:.78rem}
 footer>div{min-height:68px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+footer .footer-brand{display:grid;gap:2px;padding-block:10px}footer small{font:inherit;color:var(--ink)}
 footer a{display:flex;align-items:center;min-height:44px}footer a:hover{text-decoration:underline}
 @media(max-width:1099px){
  .wrap{width:calc(100% - 48px)}.top-inner{gap:16px}.country,.timezone{display:none}
