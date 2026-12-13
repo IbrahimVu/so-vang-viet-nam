@@ -10,3 +10,11 @@
 Lịch chạy 145 lượt mỗi ngày vào các mốc 5 phút từ 08:30 đến hết 20:30 giờ Việt Nam. Làm mới theo yêu cầu dùng giới hạn chung 100 lượt/ngày theo giờ Việt Nam, tối đa một lượt mỗi phút. Nếu một lượt quét theo yêu cầu vừa chạy, lịch có thể dùng kết quả của lượt đó. Khi toàn bộ nguồn lỗi, lượt quét trả về lỗi và bảng giá hợp lệ gần nhất vẫn đọc được.
 
 Để quay về lịch GitHub, xóa cả hai biến Supabase và chạy lại workflow Pages. Có thể tắt ba job `gold-scan-morning`, `gold-scan-day` và `gold-scan-evening` trong Supabase Cron sau khi đã xác nhận trang quay về nguồn cũ.
+
+## Cập nhật bảo mật 13/12/2026
+
+Chạy lại `node build-supabase.mjs` và triển khai bundle mới của `gold-scan` để áp dụng kiểm tra kích thước, cấu trúc dữ liệu, UUID và nơi gửi khóa dịch vụ. Giữ cấu hình gateway JWT của dự án khi triển khai; khóa lịch quét và token dùng một lần vẫn bắt buộc.
+
+Chạy `supabase/security-check.sql` trong SQL editor để kiểm chứng quyền đang áp dụng. Đây là các truy vấn chỉ đọc, không lấy giá trị khóa hay token. `anon` và `authenticated` phải không có quyền `USAGE` trên `gold_private` và không được thực thi `gold_publish` hoặc `gold_scan_context`. `service_role` cần quyền thực thi hai hàm này. Bảng `scan_state` cần bật RLS, và các hàm `SECURITY DEFINER` cần đặt `search_path` rỗng.
+
+Việc đưa bản vá frontend lên GitHub Pages không triển khai lại Edge Function hoặc thay đổi quyền trong cơ sở dữ liệu. Cần kiểm tra riêng hai phần sau khi cập nhật.

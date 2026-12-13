@@ -2,6 +2,8 @@ import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { scanSlot, scanWindowIsOpen } from './scan-window.mjs';
 import { createSnapshotStore } from './cloud-storage.mjs';
+import { sanitizePriceSnapshot } from './data-safety.mjs';
+import { sources as priceCatalog } from './feeds.mjs';
 
 export async function collectScheduledPrices({ scheduledAt, now = Date.now(), store, collect }) {
   if (!scheduledAt || !Number.isFinite(Date.parse(scheduledAt))) return 'invalid-schedule';
@@ -11,17 +13,17 @@ export async function collectScheduledPrices({ scheduledAt, now = Date.now(), st
   const saved = await store.read();
   if (Date.parse(saved?.snapshot?.scheduledAt) >= slot) return 'already-published';
 
-  const quoteData = await collect();
+  const quoteData = sanitizePriceSnapshot(await collect(), priceCatalog, now);
   if (!quoteData.sources.some(source => source.status === 'ok' && source.rows.length > 0)) {
     throw new Error('All sources unavailable');
   }
-  const prior = saved?.snapshot?.sources ?? [];
+  const prior = saved?.snapshot ? sanitizePriceSnapshot(saved.snapshot, priceCatalog, now).sources : [];
   const sources = quoteData.sources.map(source => {
     const previous = prior.find(item => item.id === source.id);
     return source.rows.length || !previous?.rows.length ? source :
       { ...source, status: 'cached', rows: previous.rows, checkedAt: previous.checkedAt };
   });
-  const snapshot = { scheduledAt: new Date(slot).toISOString(), checkedAt: quoteData.checkedAt, sources };
+  const snapshot = sanitizePriceSnapshot({ scheduledAt: new Date(slot).toISOString(), checkedAt: quoteData.checkedAt, sources }, priceCatalog, now);
 
   if (await store.write(snapshot, saved?.generation ?? '0')) return 'published';
   const latest = await store.read();

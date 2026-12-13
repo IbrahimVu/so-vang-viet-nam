@@ -302,9 +302,7 @@ async function loadPriceData(url, credentials, timeout = 25_000) {
     const headers = priceKey && url === endpoint ? { apikey: priceKey } : undefined;
     const response = await fetch(url, { signal: controller.signal, cache: 'no-store', credentials, headers, redirect: 'error' });
     if (!response.ok) throw new Error('HTTP ' + response.status);
-    const snapshot = await response.json();
-    if (!Array.isArray(snapshot.sources) || !Number.isFinite(Date.parse(snapshot.checkedAt))) throw new Error('Invalid price data');
-    return snapshot;
+    return sanitizePriceSnapshot(await readJsonBounded(response), sourceCatalog);
   } finally {
     clearTimeout(deadline);
   }
@@ -316,7 +314,12 @@ async function requestGoldScan() {
     body: '{}', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(8000)
   });
   if (!response.ok) throw new Error('Không gửi được yêu cầu quét');
-  return response.json();
+  const result = await readJsonBounded(response, 8192);
+  if (!['queued', 'cooldown', 'daily_limit'].includes(result?.outcome) || result.outcome !== 'daily_limit' &&
+    (!Number.isFinite(Date.parse(result.requestedAt)) || Date.parse(result.requestedAt) > Date.now() + 60_000)) {
+    throw new Error('Invalid refresh response');
+  }
+  return { outcome: result.outcome, requestedAt: result.requestedAt };
 }
 
 async function waitForGoldScan({ outcome, requestedAt }) {
@@ -570,7 +573,7 @@ async function loadHistory() {
   try {
     const response = await fetch('./history.json', { signal: AbortSignal.timeout(10_000) });
     if (!response.ok) throw new Error('History request failed');
-    const archive = await response.json();
+    const archive = sanitizeHistoryArchive(await readJsonBounded(response, dataLimits.historyBytes));
     historyEnd = Date.parse(archive.end + 'T00:00:00Z');
     if (archive.version !== 1 || !Number.isFinite(historyEnd)) throw new Error('Invalid history');
     for (const [date, rows] of Object.entries(archive.days)) {

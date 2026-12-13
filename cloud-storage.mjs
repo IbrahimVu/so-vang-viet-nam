@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { dataLimits, readJsonBounded, sanitizePriceSnapshot } from './data-safety.mjs';
+import { sources } from './feeds.mjs';
 
 const accessTokenUrl = 'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token';
 const host = 'https://storage.googleapis.com';
@@ -19,7 +21,12 @@ export function createSnapshotStore(bucket) {
         headers: { 'Metadata-Flavor': 'Google' }, redirect: 'error', signal: AbortSignal.timeout(5_000)
       });
       if (!response.ok) throw new Error('Storage identity unavailable');
-      const credentials = await response.json();
+      const credentials = await readJsonBounded(response, 8192);
+      if (typeof credentials.access_token !== 'string' || credentials.access_token.length > 4096 ||
+        /[\s\u0000-\u001f\u007f]/.test(credentials.access_token) || !credentials.access_token ||
+        !Number.isInteger(credentials.expires_in) || credentials.expires_in <= 0 || credentials.expires_in > 86400) {
+        throw new Error('Storage identity is invalid');
+      }
       token = credentials.access_token;
       expiresAt = Date.now() + Number(credentials.expires_in) * 1000;
     }
@@ -34,14 +41,19 @@ export function createSnapshotStore(bucket) {
       const response = await request(metadata + '?fields=generation');
       if (response.status === 404) return null;
       if (!response.ok) throw new Error('Cannot read snapshot metadata: HTTP ' + response.status);
-      const { generation } = await response.json();
-      if (!/^\d+$/.test(generation)) throw new Error('Invalid snapshot generation');
+      const { generation } = await readJsonBounded(response, 4096);
+      if (typeof generation !== 'string' || !/^\d{1,30}$/.test(generation)) throw new Error('Invalid snapshot generation');
       const body = await request(metadata + '?alt=media&generation=' + generation);
       if (!body.ok) throw new Error('Cannot read the saved snapshot: HTTP ' + body.status);
-      return { generation, snapshot: await body.json() };
+      return { generation, snapshot: sanitizePriceSnapshot(await readJsonBounded(body, dataLimits.pricesBytes), sources) };
     },
 
     async write(snapshot, generation) {
+      if (typeof generation !== 'string' || !/^\d{1,30}$/.test(generation)) throw new Error('Invalid snapshot generation');
+      snapshot = sanitizePriceSnapshot(snapshot, sources);
+      if (!snapshot.sources.some(source => source.status === 'ok' && source.rows.length)) {
+        throw new Error('No verified current prices to publish');
+      }
       const boundary = 'snapshot-' + randomUUID();
       const metadata = JSON.stringify({ name, contentType: 'application/json; charset=utf-8',
         cacheControl: 'public, max-age=30, must-revalidate' });

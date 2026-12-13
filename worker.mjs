@@ -1,12 +1,15 @@
 const intervalMs = 60_000;
 const memory = new Map();
+const inFlight = new Map();
+const recentFailures = new Map();
 const liveOrigin = 'https://ibrahimvu.github.io';
 
 function securityHeaders(protocol) {
   const headers = new Headers({
     'Cache-Control': 'private, no-store',
-    'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    'Content-Security-Policy': (apiOnly ? "default-src 'none'; base-uri 'none'; form-action 'none'" : contentSecurityPolicy) + "; frame-ancestors 'none'",
     'Cross-Origin-Resource-Policy': 'same-origin',
+    'Cross-Origin-Opener-Policy': 'same-origin',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
     'Referrer-Policy': 'no-referrer',
     'X-Content-Type-Options': 'nosniff',
@@ -22,29 +25,49 @@ async function readSource(source, cache, base, now, env) {
   const key = new Request(new URL('/.price-cache/' + source.id, base));
   let saved = memory.get(source.id);
   if (!saved && cache) {
-    try { saved = await (await cache.match(key))?.json(); } catch {}
+    try {
+      const response = await cache.match(key);
+      if (response?.ok) {
+        const input = await readJsonBounded(response);
+        saved = sanitizePriceSnapshot({ checkedAt: input.checkedAt, sources: [input] }, [source]).sources[0];
+      }
+    } catch {}
   }
   // Reuse results only for overlapping refresh clicks and immediate retries.
-  if (saved && now - Date.parse(saved.checkedAt) < (apiOnly ? 5000 : intervalMs)) return saved;
+  if (saved?.rows.length && now - Date.parse(saved.checkedAt) < (apiOnly ? 5000 : intervalMs)) return saved;
+  const failure = recentFailures.get(source.id);
+  if (failure && now - failure.at < 5000) return failure.result;
 
-  try {
-    const result = await read(env);
-    if (!result.rows.length) throw new Error('Empty price list');
-    const updated = { ...metadata,
-      ...result, status: 'ok', checkedAt: new Date().toISOString() };
-    memory.set(source.id, updated);
-    if (cache) {
-      try {
-        await cache.put(key, Response.json(updated, { headers: { 'Cache-Control': 'max-age=604800' } }));
-      } catch {}
+  if (inFlight.has(source.id)) return inFlight.get(source.id);
+  const pending = (async () => {
+    try {
+      const result = await read(env);
+      const checkedAt = new Date().toISOString();
+      const updated = sanitizePriceSnapshot({ checkedAt, sources: [{ ...result, ...metadata, status: 'ok', checkedAt }] }, [source]).sources[0];
+      if (!updated.rows.length) throw new DataSafetyError('Empty price list');
+      memory.set(source.id, updated);
+      recentFailures.delete(source.id);
+      if (cache) {
+        try {
+          await cache.put(key, Response.json(updated, { headers: { 'Cache-Control': 'max-age=604800' } }));
+        } catch {}
+      }
+      return updated;
+    } catch (error) {
+      const reason = ['blocked', 'timeout', 'http_error', 'bad_response'].includes(error.sourceReason) ? error.sourceReason :
+        error.name === 'TimeoutError' ? 'timeout' : 'bad_response';
+      console.warn('Không thể đồng bộ nguồn giá', source.id, reason);
+      const result = { ...metadata,
+        status: saved?.rows.length ? 'cached' : 'unavailable', reason, checkedAt: saved?.checkedAt ?? null,
+        rows: saved?.rows ?? [] };
+      recentFailures.set(source.id, { at: Date.now(), result });
+      return result;
     }
-    return updated;
-  } catch (error) {
-    const reason = error.sourceReason ?? (error.name === 'TimeoutError' ? 'timeout' : 'bad_response');
-    console.warn('Không thể đồng bộ nguồn giá', source.id, reason);
-    return { ...metadata,
-      status: saved ? 'cached' : 'unavailable', reason, checkedAt: saved?.checkedAt ?? null,
-      rows: saved?.rows ?? [] };
+  })();
+  inFlight.set(source.id, pending);
+  try { return await pending; }
+  finally {
+    if (inFlight.get(source.id) === pending) inFlight.delete(source.id);
   }
 }
 

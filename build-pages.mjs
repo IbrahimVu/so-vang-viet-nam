@@ -1,5 +1,6 @@
-import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { browserScript } from './build.mjs';
+import { appendFile, lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { browserScript, securePageHtml } from './build.mjs';
+import { readJsonBounded, sanitizePriceSnapshot } from './data-safety.mjs';
 import { buildHistory } from './history.mjs';
 import { scanIntervalMs, scanSlot, scanWindowIsOpen } from './scan-window.mjs';
 import { sources } from './feeds.mjs';
@@ -47,12 +48,12 @@ async function fetchSnapshot(sourceIds, requirePrices = true) {
   const response = await worker.fetch(new Request('https://localhost/api/prices'), {
     BTMC_API_KEY: process.env.BTMC_API_KEY, readPublishedBtmcKey: true, sourceIds
   });
-  const snapshot = await response.json();
+  const snapshot = sanitizePriceSnapshot(await readJsonBounded(response), sources);
   if (liveEndpoint && snapshot.sources.some(source => source.status !== 'ok')) {
     try {
       const response = await fetch(liveEndpoint, { signal: AbortSignal.timeout(12_000) });
       if (response.ok) {
-        const supplemental = await response.json();
+        const supplemental = sanitizePriceSnapshot(await readJsonBounded(response), sources);
         snapshot.sources = snapshot.sources.map(source => source.status === 'ok' ? source :
           supplemental.sources.find(item => item.id === source.id && item.status === 'ok' && item.rows.length) ?? source);
       }
@@ -75,16 +76,15 @@ async function publishedSnapshot(endpoint = snapshotEndpoint || pagesSnapshotUrl
     headers: rpc ? { apikey: supabaseKey } : undefined
   });
   if (!response.ok) throw new Error('Không đọc được bản giá đã xuất bản để dùng cho lần triển khai này.');
-  const snapshot = await response.json();
-  if (!Array.isArray(snapshot?.sources) || !Number.isFinite(Date.parse(snapshot.checkedAt))) {
-    throw new Error('Bản giá đã xuất bản không hợp lệ.');
-  }
-  return snapshot;
+  return sanitizePriceSnapshot(await readJsonBounded(response), sources);
 }
 
-const previous = snapshotEndpoint ? await publishedSnapshot() :
-  onGitHub ? await publishedSnapshot().catch(() => null) : null;
-const previousPages = snapshotEndpoint ? await publishedSnapshot(pagesSnapshotUrl).catch(() => null) : previous;
+const previousPages = snapshotEndpoint || onGitHub ? await publishedSnapshot(pagesSnapshotUrl).catch(() => null) : null;
+const previous = snapshotEndpoint ? await publishedSnapshot().catch(error => {
+  if (!previousPages) throw error;
+  console.warn('Nguồn chính chưa có bản giá hợp lệ. Dùng bản công khai đã kiểm tra.');
+  return previousPages;
+}) : previousPages;
 const lastScan = Date.parse(previousPages?.checkedAt);
 const currentSlot = scanSlot(now);
 if (isScheduled && !historyRun && lastScan >= currentSlot) {
@@ -137,13 +137,9 @@ const collected = new Map(snapshot.sources.map(source => [source.id, source]));
 snapshot.sources = sources.map(({ read, ...source }) => ({
   status: 'unavailable', checkedAt: null, rows: [], ...collected.get(source.id), ...source
 }));
-snapshot.sources.push(...[...collected.values()].filter(source => !sources.some(item => item.id === source.id)));
-delete snapshot.scan;
+snapshot = sanitizePriceSnapshot(snapshot, sources);
 
-const connect = [...new Set([liveEndpoint, snapshotEndpoint].filter(Boolean).map(url => new URL(url).origin))]
-  .map(origin => ' ' + origin).join('');
-const policy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'" +
-  connect + "; base-uri 'none'; form-action 'none'";
+const connectOrigins = [...new Set([liveEndpoint, snapshotEndpoint].filter(Boolean).map(url => new URL(url).origin))];
 const endpointAttributes = (snapshotEndpoint ?
   'data-endpoint="' + snapshotEndpoint + '" data-fallback-endpoint="./prices.json"' :
   'data-endpoint="./prices.json"') +
@@ -152,15 +148,19 @@ const endpointAttributes = (snapshotEndpoint ?
 const syncDescription = liveEndpoint || supabaseRpc ?
   'Quét mỗi 5 phút từ 08:30 đến 20:30 giờ Việt Nam. Chọn Làm mới để lấy giá theo yêu cầu.' :
   'Quét mỗi 5 phút từ 08:30 đến 20:30 giờ Việt Nam.';
-const html = (await readFile('index.html', 'utf8'))
-  .replace('<meta charset="utf-8">', '<meta charset="utf-8">\n  <meta name="referrer" content="no-referrer">\n  <meta http-equiv="Content-Security-Policy" content="' + policy + '">')
-  .replace('href="/style.css"', 'href="./style.css"')
-  .replace('src="/app.js"', 'src="./app.js"')
+const html = securePageHtml(await readFile('index.html', 'utf8'), connectOrigins)
+  .replace('href="/style.css?', 'href="./style.css?')
+  .replace('src="/app.js?', 'src="./app.js?')
   .replace('href="/"', 'href="./"')
   .replace('data-endpoint="/api/prices"', endpointAttributes)
   .replace('Trang kiểm tra bảng giá mỗi 60 giây khi đang mở.', syncDescription);
 
 await mkdir('dist/pages', { recursive: true });
+const publicFiles = new Set(['index.html', 'style.css', 'app.js', 'history.json', 'prices.json']);
+if (!(await lstat('dist/pages')).isDirectory() ||
+    (await readdir('dist/pages', { withFileTypes: true })).some(entry => !entry.isFile() || !publicFiles.has(entry.name))) {
+  throw new Error('Unexpected files in public output; publication refused.');
+}
 const history = await buildHistory(now, !isScheduled || historyRun);
 await Promise.all([
   writeFile('dist/pages/index.html', html),

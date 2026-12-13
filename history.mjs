@@ -1,3 +1,5 @@
+import { dataLimits, readJsonBounded, readTextBounded, sanitizeHistoryArchive } from './data-safety.mjs';
+
 const archive = 'https://giavang.day/lich-su/';
 const published = 'https://ibrahimvu.github.io/so-vang-viet-nam/history.json';
 const brands = new Set(['sjc', 'doji', 'btmh', 'btmc', 'pnj', 'phuquy', 'mihong', 'ngoctham']);
@@ -44,7 +46,8 @@ async function get(url) {
 export async function buildHistory(now, refresh = true) {
   const end = vietnamDay.format(now - day);
   const dates = Array.from({ length: 30 }, (_, i) => vietnamDay.format(now - (30 - i) * day));
-  const previous = await get(published).then(response => response.json()).catch(() => null);
+  const previous = await get(published).then(async response =>
+    sanitizeHistoryArchive(await readJsonBounded(response, dataLimits.historyBytes), now)).catch(() => null);
   const days = Object.fromEntries(dates.filter(date => previous?.version === 1 && Array.isArray(previous.days?.[date]))
     .map(date => [date, previous.days[date]]));
   if (!refresh && Object.keys(days).length) return { version: 1, end, days };
@@ -53,7 +56,7 @@ export async function buildHistory(now, refresh = true) {
   for (let i = 0; i < pending.length; i += 4) {
     await Promise.all(pending.slice(i, i + 4).map(async date => {
       try {
-        const rows = readArchive(await (await get(archive + date)).text(), date);
+        const rows = readArchive(await readTextBounded(await get(archive + date), dataLimits.historyBytes), date);
         if (rows.length) {
           const combined = new Map();
           for (const row of [...(days[date] ?? []), ...rows]) {
@@ -66,5 +69,5 @@ export async function buildHistory(now, refresh = true) {
       }
     }));
   }
-  return { version: 1, end, days };
+  return sanitizeHistoryArchive({ version: 1, end, days }, now);
 }
