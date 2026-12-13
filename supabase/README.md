@@ -9,7 +9,7 @@ Quy trình quản trị dùng trực tiếp Management API và Node 24, không c
 3. Mở [workflow Supabase administration](https://github.com/IbrahimVu/so-vang-viet-nam/actions/workflows/supabase.yml), chọn **Run workflow**, nhánh `main`, thao tác `check`. Workflow kiểm tra quyền API, schema riêng, RLS, `SECURITY DEFINER` và `search_path`. Chỉ in nhãn kiểm tra và PASS/FAIL; không in phản hồi SQL, khóa hay token.
 4. Sau khi kiểm tra đạt, chạy cùng workflow với thao tác `deploy`. Quy trình kiểm tra lại quyền trước khi gửi bundle mới của `gold-scan`, giữ đúng `verify_jwt` đang chạy và xác nhận lại sau triển khai. Nếu không xác định được cấu hình hiện có, quy trình dừng. Quy trình không tạo dự án/hàm mới, sửa migration, thay khóa, chỉnh Cron hoặc quyền database.
 
-Workflow chỉ chạy thủ công trên `main`; secret chỉ được cấp cho bước quản trị. Các bước kiểm thử và dựng website không nhận secret này. Thu hồi token trong Supabase và thay GitHub Secret khi hết hạn hoặc không còn sử dụng.
+Workflow chỉ chạy thủ công trên `main`, gắn rõ dự án `xvidjruphgeuxuylyvms`; secret chỉ được cấp cho bước quản trị. Các bước kiểm thử và dựng website không nhận secret này. Thu hồi token trong Supabase và thay GitHub Secret khi hết hạn hoặc không còn sử dụng.
 
 Để chạy từ máy hoặc Cloud có secret được cấp qua môi trường bảo mật:
 
