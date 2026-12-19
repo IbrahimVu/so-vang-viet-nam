@@ -12,3 +12,4 @@
 *.pfx
 /credentials*.json
 /service-account*.json
+/.wrangler/
