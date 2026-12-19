@@ -1,6 +1,6 @@
 [
   {
-    "origin": ["https://ibrahimvu.github.io"],
+    "origin": ["https://sovang.xn--vm-rma.vn"],
     "method": ["GET", "HEAD"],
     "responseHeader": ["Content-Type", "Cache-Control"],
     "maxAgeSeconds": 300

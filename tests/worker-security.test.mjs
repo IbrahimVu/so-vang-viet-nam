@@ -47,8 +47,8 @@ test('blocks untrusted browser origins and unsupported methods before provider a
   assert.equal((await worker.fetch(request({ headers: { Origin: 'https://attacker.example' } }), { sourceIds: ['sjc'] })).status, 403);
   assert.equal((await worker.fetch(request({ method: 'HEAD' }), { sourceIds: ['sjc'] })).status, 200);
   assert.equal(reads, 0);
-  const response = await worker.fetch(request({ headers: { Origin: 'https://ibrahimvu.github.io' } }), { sourceIds: ['sjc'] });
-  assert.equal(response.headers.get('Access-Control-Allow-Origin'), 'https://ibrahimvu.github.io');
+  const response = await worker.fetch(request({ headers: { Origin: 'https://sovang.xn--vm-rma.vn' } }), { sourceIds: ['sjc'] });
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'), 'https://sovang.xn--vm-rma.vn');
   assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
   assert.equal(response.headers.get('X-Frame-Options'), 'DENY');
   assert.match(response.headers.get('Content-Security-Policy'), /frame-ancestors 'none'/);

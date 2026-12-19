@@ -2,7 +2,7 @@ const intervalMs = 60_000;
 const memory = new Map();
 const inFlight = new Map();
 const recentFailures = new Map();
-const liveOrigin = 'https://ibrahimvu.github.io';
+const liveOrigin = 'https://sovang.xn--vm-rma.vn';
 
 function securityHeaders(protocol) {
   const headers = new Headers({

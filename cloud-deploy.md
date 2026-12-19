@@ -24,6 +24,6 @@ Dùng một project Google Cloud đã bật Billing và tài khoản có quyền
    gcloud storage buckets add-iam-policy-binding gs://PROJECT_ID-so-vang-quotes --member=allUsers --role=roles/storage.legacyObjectReader --project=PROJECT_ID
    ```
 
-2. Kiểm tra `https://storage.googleapis.com/PROJECT_ID-so-vang-quotes/prices.json` khi chưa đăng nhập. Xác minh yêu cầu từ origin `https://ibrahimvu.github.io` nhận được CORS phù hợp.
+2. Kiểm tra `https://storage.googleapis.com/PROJECT_ID-so-vang-quotes/prices.json` khi chưa đăng nhập. Xác minh yêu cầu từ origin `https://sovang.xn--vm-rma.vn` (sovang.vmđ.vn) nhận được CORS phù hợp.
 3. Đặt biến GitHub Actions `PRICE_SNAPSHOT_URL` bằng URL tệp đã xác minh và chạy workflow Pages từ `main`. Trang đọc tệp trực tiếp và giữ một bản đóng gói để dự phòng. Lịch GitHub bỏ qua bước quét khi biến được đặt.
 4. Xác nhận website nhận được hai mốc giá liên tiếp mà không có bản triển khai Pages xen giữa. Để quay lại nguồn trước, xóa biến và chạy lại workflow Pages từ `main`.

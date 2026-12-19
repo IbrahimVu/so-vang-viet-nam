@@ -1,7 +1,7 @@
 import { dataLimits, readJsonBounded, readTextBounded, sanitizeHistoryArchive } from './data-safety.mjs';
 
 const archive = 'https://giavang.day/lich-su/';
-const published = 'https://ibrahimvu.github.io/so-vang-viet-nam/history.json';
+const published = 'https://sovang.xn--vm-rma.vn/history.json';
 const brands = new Set(['sjc', 'doji', 'btmh', 'btmc', 'pnj', 'phuquy', 'mihong', 'ngoctham']);
 const day = 86_400_000;
 const vietnamDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });

@@ -67,7 +67,7 @@ async function fetchSnapshot(sourceIds, requirePrices = true) {
   return snapshot;
 }
 
-const pagesSnapshotUrl = 'https://ibrahimvu.github.io/so-vang-viet-nam/prices.json';
+const pagesSnapshotUrl = 'https://sovang.xn--vm-rma.vn/prices.json';
 async function publishedSnapshot(endpoint = snapshotEndpoint || pagesSnapshotUrl) {
   const rpc = endpoint === snapshotEndpoint && supabaseRpc;
   const url = rpc ? endpoint : endpoint + '?check=' + now;

@@ -1,7 +1,7 @@
 import { readJsonBounded, sanitizePriceSnapshot } from '../../../data-safety.mjs';
 import { sources } from '../../../feeds.mjs';
 
-const pagesSnapshot = 'https://ibrahimvu.github.io/so-vang-viet-nam/prices.json';
+const pagesSnapshot = 'https://sovang.xn--vm-rma.vn/prices.json';
 
 async function callRpc(project, serviceKey, name, input) {
   const headers = { apikey: serviceKey, 'Content-Type': 'application/json' };
