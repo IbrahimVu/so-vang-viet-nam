@@ -27,3 +27,12 @@ Dùng một project Google Cloud đã bật Billing và tài khoản có quyền
 2. Kiểm tra `https://storage.googleapis.com/PROJECT_ID-so-vang-quotes/prices.json` khi chưa đăng nhập. Xác minh yêu cầu từ origin `https://sovang.xn--vm-rma.vn` (sovang.vmđ.vn) nhận được CORS phù hợp.
 3. Đặt biến GitHub Actions `PRICE_SNAPSHOT_URL` bằng URL tệp đã xác minh và chạy workflow Pages từ `main`. Trang đọc tệp trực tiếp và giữ một bản đóng gói để dự phòng. Lịch GitHub bỏ qua bước quét khi biến được đặt.
 4. Xác nhận website nhận được hai mốc giá liên tiếp mà không có bản triển khai Pages xen giữa. Để quay lại nguồn trước, xóa biến và chạy lại workflow Pages từ `main`.
+
+## Triển khai toàn bộ website trên Cloudflare Workers
+
+Worker `so-vang-viet-nam` phục vụ trang, `style.css`, `app.js`, `/api/prices` (quét nguồn trực tiếp, dùng lại kết quả trong 60 giây) và `/history.json` (lưu tạm 6 giờ trong Cache API). Cấu hình nằm trong `wrangler.jsonc`; `wrangler deploy` tự chạy `node build.mjs` trước khi tải lên.
+
+1. Cloudflare Dashboard → Workers & Pages → `so-vang-viet-nam` → Settings → Build: kết nối kho `IbrahimVu/so-vang-viet-nam`, nhánh `main`, để trống Build command và đặt Deploy command `npx wrangler deploy`. Hoặc chạy `npx wrangler deploy` từ máy đã đăng nhập Cloudflare.
+2. Nếu dùng khóa BTMC, thêm secret `BTMC_API_KEY` trong Settings → Variables and Secrets (không ghi vào kho).
+3. Kiểm tra `https://so-vang-viet-nam.crazyduc2403.workers.dev/`, `/api/prices` và `/history.json`.
+4. Để dùng `sovang.vmđ.vn` cho Worker, thêm Custom Domain `sovang.xn--vm-rma.vn` trong Settings → Domains & Routes (zone `vmđ.vn` cần nằm trên Cloudflare).

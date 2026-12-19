@@ -38,15 +38,16 @@ export function readArchive(html, date) {
 }
 
 async function get(url) {
-  const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(8000) });
+  const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(8000) });
   if (!response.ok) throw new Error('Archive HTTP ' + response.status);
   return response;
 }
 
-export async function buildHistory(now, refresh = true) {
+export async function buildHistory(now, refresh = true, saved) {
   const end = vietnamDay.format(now - day);
   const dates = Array.from({ length: 30 }, (_, i) => vietnamDay.format(now - (30 - i) * day));
-  const previous = await get(published).then(async response =>
+  // The Worker passes its cached archive instead of fetching its own public URL.
+  const previous = saved !== undefined ? saved : await get(published).then(async response =>
     sanitizeHistoryArchive(await readJsonBounded(response, dataLimits.historyBytes), now)).catch(() => null);
   const days = Object.fromEntries(dates.filter(date => previous?.version === 1 && Array.isArray(previous.days?.[date]))
     .map(date => [date, previous.days[date]]));

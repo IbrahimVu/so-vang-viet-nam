@@ -9,6 +9,8 @@ const [worker, feeds, html = '', css = '', script = ''] = await Promise.all(
     .map(path => readFile(path, 'utf8'))
 );
 const safety = await readFile('data-safety.mjs', 'utf8');
+// The full site also serves the 30-day archive; strip the module import because the bundle is one file.
+const historySource = apiOnly ? '' : (await readFile('history.mjs', 'utf8')).replace(/^import .*\n/m, '');
 export const browserScript = apiOnly ? '' :
   safety.replace(/^export /gm, '') + '\n' +
   (await readFile('quote-tools.mjs', 'utf8')).replace(/^export /gm, '') + '\n' +
@@ -38,7 +40,7 @@ export function securePageHtml(value, origins = []) {
     .replace('src="/app.js"', 'src="/app.js?v=' + fingerprint(browserScript) + '" integrity="' + scriptIntegrity + '"');
 }
 
-await writeFile('dist/server/index.js', safety + '\n' + feeds + '\n' + worker + '\n' +
+await writeFile('dist/server/index.js', safety + '\n' + feeds + '\n' + historySource + '\n' + worker + '\n' +
   'const apiOnly = ' + JSON.stringify(apiOnly) + ';\n' +
   'const contentSecurityPolicy = ' + JSON.stringify(pageSecurityPolicy()) + ';\n' +
   'const page = ' + JSON.stringify(apiOnly ? '' : securePageHtml(html)) + ';\n' +

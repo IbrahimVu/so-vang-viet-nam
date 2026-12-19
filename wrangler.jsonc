@@ -1,0 +1,12 @@
+{
+  // Cloudflare Workers: https://so-vang-viet-nam.crazyduc2403.workers.dev
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "so-vang-viet-nam",
+  "main": "dist/server/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Bundle the page, styles, script and price feeds into one module before every deploy.
+  "build": { "command": "node build.mjs" },
+  "observability": { "enabled": true }
+}

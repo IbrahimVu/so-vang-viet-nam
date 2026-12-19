@@ -78,6 +78,51 @@ function prices(base, env) {
     .map(source => readSource(source, cache, base, now, env)));
 }
 
+const historyMaxAgeMs = 6 * 60 * 60_000;
+let historyMemory = null;
+let historyPending = null;
+
+async function historyArchive(base) {
+  const now = Date.now();
+  if (historyMemory && now - historyMemory.builtAt < historyMaxAgeMs) return historyMemory.body;
+  if (historyPending) return historyPending;
+  historyPending = (async () => {
+    const cache = globalThis.caches?.default;
+    const key = new Request(new URL('/.history-cache/v1', base));
+    let saved = historyMemory;
+    if (!saved && cache) {
+      try {
+        const hit = await cache.match(key);
+        const builtAt = Number(hit?.headers.get('X-Built-At'));
+        if (hit?.ok && Number.isFinite(builtAt)) {
+          const archive = sanitizeHistoryArchive(await readJsonBounded(hit, dataLimits.historyBytes), now);
+          saved = { builtAt, archive, body: JSON.stringify(archive) };
+        }
+      } catch {}
+    }
+    if (saved && now - saved.builtAt < historyMaxAgeMs) return (historyMemory = saved).body;
+    try {
+      const archive = await buildHistory(now, true, saved?.archive ?? null);
+      if (!Object.values(archive.days).some(rows => rows.length)) throw new DataSafetyError('Empty history archive');
+      const body = JSON.stringify(archive);
+      historyMemory = { builtAt: now, archive, body };
+      if (cache) {
+        try {
+          await cache.put(key, new Response(body, { headers: {
+            'Content-Type': 'application/json', 'Cache-Control': 'max-age=604800', 'X-Built-At': String(now) } }));
+        } catch {}
+      }
+      return body;
+    } catch (error) {
+      console.warn('Không thể cập nhật lịch sử giá', error.name);
+      if (saved) return saved.body;
+      throw error;
+    }
+  })();
+  try { return await historyPending; }
+  finally { historyPending = null; }
+}
+
 const assets = {
   '/': () => [page, 'text/html; charset=utf-8'],
   '/style.css': () => [css, 'text/css; charset=utf-8'],
@@ -105,6 +150,16 @@ export default {
       if (head) return new Response(null, { headers });
       return Response.json({ sources: await prices(request.url, env), refreshSeconds: intervalMs / 1000,
         checkedAt: new Date().toISOString() }, { headers });
+    }
+    if (pathname === '/history.json' && !apiOnly) {
+      try {
+        const body = await historyArchive(request.url);
+        headers.set('Content-Type', 'application/json; charset=utf-8');
+        headers.set('Cache-Control', 'public, max-age=900');
+        return new Response(head ? null : body, { headers });
+      } catch {
+        return new Response(head ? null : 'Chưa có dữ liệu lịch sử', { status: 503, headers });
+      }
     }
     if (apiOnly || !Object.hasOwn(assets, pathname)) {
       return new Response(head ? null : 'Không tìm thấy', { status: 404, headers });
